@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">桌宠</string>
+    <string name="label_rows">行数</string>
+    <string name="label_cols">列数</string>
+    <string name="label_fps">帧率</string>
+    <string name="btn_pick">选择图片</string>
+    <string name="btn_play">播放</string>
+    <string name="btn_stop">停止</string>
+    <string name="msg_loaded">图片已加载</string>
+    <string name="err_decode">图片解码失败</string>
+    <string name="err_no_image">请先选择一张图片</string>
+    <string name="err_bad_grid">行列数必须大于 0</string>
+    <string name="err_no_frames">没有切出任何帧</string>
+    <string name="err_slice">切帧失败</string>
+</resources>
