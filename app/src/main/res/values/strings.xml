@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">桌宠</string>
-    <string name="label_rows">行数</string>
-    <string name="label_cols">列数</string>
+    <string name="label_rows">行数(0=自动)</string>
+    <string name="label_cols">列数(0=自动)</string>
     <string name="label_fps">帧率</string>
     <string name="btn_pick">选择图片</string>
     <string name="btn_play">播放</string>

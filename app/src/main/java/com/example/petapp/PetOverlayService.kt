@@ -72,10 +72,7 @@ class PetOverlayService : Service() {
                 val st = PetState.fromJson(arr.getJSONObject(i))
                 val sheet = BitmapFactory.decodeFile(st.imagePath) ?: continue
                 val frames = try {
-                    if (st.removeBg)
-                        SpriteSlicer.gridSlice(sheet, st.rows, st.cols, st.tolerance)
-                    else
-                        SpriteSlicer.slice(sheet, st.rows, st.cols, false, st.tolerance)
+                    SpriteSlicer.autoSlice(sheet, st.rows, st.cols, st.tolerance).frames
                 } catch (e: Exception) {
                     continue
                 }

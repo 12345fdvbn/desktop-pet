@@ -97,25 +97,17 @@ class MainActivity : AppCompatActivity() {
         return file.absolutePath
     }
 
+    // 行列默认 0=自动检测
     private fun readParams(): Triple<Int, Int, Int> {
-        val rows = binding.editRows.text.toString().toIntOrNull() ?: 2
-        val cols = binding.editCols.text.toString().toIntOrNull() ?: 6
+        val rows = binding.editRows.text.toString().toIntOrNull() ?: 0
+        val cols = binding.editCols.text.toString().toIntOrNull() ?: 0
         val fps = binding.editFps.text.toString().toIntOrNull() ?: 10
         return Triple(rows, cols, fps)
     }
 
-    private fun removeBg(): Boolean = binding.checkRemoveBg.isChecked
-
     private fun tolerance(): Int = binding.seekTolerance.progress
 
     private fun petSizeDp(): Int = binding.seekSize.progress.coerceIn(60, 360)
-
-    private fun sliceCurrent(src: Bitmap, rows: Int, cols: Int): List<Bitmap> {
-        return if (removeBg())
-            SpriteSlicer.gridSlice(src, rows, cols, tolerance())
-        else
-            SpriteSlicer.slice(src, rows, cols, false, tolerance())
-    }
 
     /** 三态循环：关闭 -> 切割态(网格) -> 播放态(动画) -> 关闭。 */
     private fun togglePreview() {
@@ -126,27 +118,28 @@ class MainActivity : AppCompatActivity() {
         }
         when (previewMode) {
             0 -> {
-                // 进入切割态：重新切帧并平铺网格
+                // 进入切割态：自动检测/网格切割并平铺网格
                 val (rows, cols, fps) = readParams()
-                if (rows <= 0 || cols <= 0) {
-                    toast(getString(R.string.err_bad_grid))
-                    return
-                }
-                try {
-                    previewFrames = sliceCurrent(src, rows, cols)
+                val result = try {
+                    SpriteSlicer.autoSlice(src, rows, cols, tolerance())
                 } catch (e: Exception) {
                     toast(getString(R.string.err_slice) + ": " + e.message)
                     return
                 }
-                if (previewFrames.isEmpty()) {
+                if (result.frames.isEmpty()) {
                     toast(getString(R.string.err_no_frames))
                     return
                 }
+                previewFrames = result.frames
+                // 回填自动计算出的行列，便于保存状态时记录
+                binding.editRows.setText(result.rows.toString())
+                binding.editCols.setText(result.cols.toString())
                 binding.petView.setFrames(previewFrames)
                 binding.petView.setFps(fps)
                 binding.petView.showGrid()
                 previewMode = 1
                 binding.btnPlay.text = getString(R.string.btn_play)
+                toast(result.message)
             }
             1 -> {
                 // 进入播放态
@@ -171,10 +164,15 @@ class MainActivity : AppCompatActivity() {
             toast(getString(R.string.err_no_image))
             return
         }
-        val (rows, cols, fps) = readParams()
+        // 若还没预览过，先跑一次自动检测拿到行列
+        var (rows, cols, fps) = readParams()
         if (rows <= 0 || cols <= 0) {
-            toast(getString(R.string.err_bad_grid))
-            return
+            val r = SpriteSlicer.autoSlice(bmp, rows, cols, tolerance())
+            if (r.frames.isEmpty()) {
+                toast(getString(R.string.err_no_frames))
+                return
+            }
+            rows = r.rows; cols = r.cols
         }
         var name = binding.editStateName.text.toString().trim()
         if (name.isEmpty()) name = "状态${states.size + 1}"
@@ -184,7 +182,7 @@ class MainActivity : AppCompatActivity() {
         val path = saveSheetToInternal(bmp, fileName)
 
         states.add(
-            PetState(name, path, rows, cols, fps, removeBg(), tolerance())
+            PetState(name, path, rows, cols, fps, true, tolerance())
         )
         PetStateStore.save(this, states)
         binding.editStateName.setText("")
