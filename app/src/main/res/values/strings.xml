@@ -31,4 +31,6 @@
     <string name="btn_preview_slice">切割预览</string>
     <string name="label_min_size">最小实体尺寸（越大越能忽略碎片，自动计算行列）</string>
     <string name="btn_stop_preview">停止</string>
+    <string name="adv_toggle_closed">▶ 精细化切图（实体大小 / 帧率 / 容差 / 最小实体）</string>
+    <string name="adv_toggle_open">▼ 精细化切图（实体大小 / 帧率 / 容差 / 最小实体）</string>
 </resources>

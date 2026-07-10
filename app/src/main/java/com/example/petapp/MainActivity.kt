@@ -74,6 +74,14 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
         })
 
+        binding.btnAdvToggle.setOnClickListener {
+            val show = binding.advPanel.visibility != View.VISIBLE
+            binding.advPanel.visibility = if (show) View.VISIBLE else View.GONE
+            binding.btnAdvToggle.text = getString(
+                if (show) R.string.adv_toggle_open else R.string.adv_toggle_closed
+            )
+        }
+
         states.addAll(PetStateStore.load(this))
         renderStates()
     }

@@ -59,69 +59,83 @@
                 android:inputType="number"
                 android:text="0" />
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:layout_marginStart="8dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/label_fps" />
-
-            <EditText
-                android:id="@+id/editFps"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="number"
-                android:text="10" />
-        </LinearLayout>
     </LinearLayout>
 
     <TextView
-        android:id="@+id/textMinSize"
-        android:layout_width="wrap_content"
+        android:id="@+id/btnAdvToggle"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:padding="12dp"
+        android:background="#FAF8FF"
+        android:textColor="#6650A4"
+        android:textStyle="bold"
+        android:text="@string/adv_toggle_closed" />
+
+    <LinearLayout
+        android:id="@+id/advPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
         android:layout_marginTop="8dp"
-        android:text="@string/label_min_size" />
+        android:padding="12dp"
+        android:background="#FBFAFF">
 
-    <SeekBar
-        android:id="@+id/seekMinSize"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:max="200"
-        android:progress="12" />
+        <TextView
+            android:id="@+id/textSize"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/label_size" />
 
-    <TextView
-        android:id="@+id/textTolerance"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/label_tolerance" />
+        <SeekBar
+            android:id="@+id/seekSize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="360"
+            android:progress="160" />
 
-    <SeekBar
-        android:id="@+id/seekTolerance"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:max="120"
-        android:progress="40" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/label_fps" />
 
-    <TextView
-        android:id="@+id/textSize"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="@string/label_size" />
+        <EditText
+            android:id="@+id/editFps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:text="10" />
 
-    <SeekBar
-        android:id="@+id/seekSize"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:max="360"
-        android:progress="160" />
+        <TextView
+            android:id="@+id/textTolerance"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/label_tolerance" />
+
+        <SeekBar
+            android:id="@+id/seekTolerance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="120"
+            android:progress="40" />
+
+        <TextView
+            android:id="@+id/textMinSize"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/label_min_size" />
+
+        <SeekBar
+            android:id="@+id/seekMinSize"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="200"
+            android:progress="12" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"

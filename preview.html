@@ -29,6 +29,51 @@
         margin-top: 10px; margin-right: 8px;
     }
     button.ghost { background: #ded8ec; color: #4a3d75; }
+    button:hover { filter: brightness(1.05); }
+    .field { margin-top: 14px; }
+    .field label { font-weight: 600; color: #444; }
+    .adv-toggle {
+        margin-top: 16px; display: flex; align-items: center; gap: 8px;
+        cursor: pointer; user-select: none; color: #6650a4; font-size: 14px;
+        font-weight: 600; padding: 10px 12px; border: 1px dashed #b7a9dd;
+        border-radius: 8px; background: #faf8ff; transition: background .2s;
+    }
+    .adv-toggle:hover { background: #f2edff; }
+    .adv-toggle .arrow { transition: transform .25s; }
+    .adv-toggle.open .arrow { transform: rotate(90deg); }
+    .adv-panel {
+        overflow: hidden; max-height: 0; opacity: 0;
+        transition: max-height .3s ease, opacity .3s ease, margin .3s ease;
+        margin-top: 0;
+    }
+    .adv-panel.open { max-height: 600px; opacity: 1; margin-top: 12px; }
+    .adv-panel-inner {
+        border: 1px solid #e4dcf5; border-radius: 10px; padding: 14px;
+        background: #fbfaff;
+    }
+    button.ghost { background: #ded8ec; color: #4a3d75; }
+    button:hover { filter: brightness(1.05); }
+    .field { margin-top: 14px; }
+    .field label { font-weight: 600; color: #444; }
+    .adv-toggle {
+        margin-top: 16px; display: flex; align-items: center; gap: 8px;
+        cursor: pointer; user-select: none; color: #6650a4; font-size: 14px;
+        font-weight: 600; padding: 10px 12px; border: 1px dashed #b7a9dd;
+        border-radius: 8px; background: #faf8ff; transition: background .2s;
+    }
+    .adv-toggle:hover { background: #f2edff; }
+    .adv-toggle .arrow { transition: transform .25s; }
+    .adv-toggle.open .arrow { transform: rotate(90deg); }
+    .adv-panel {
+        overflow: hidden; max-height: 0; opacity: 0;
+        transition: max-height .3s ease, opacity .3s ease, margin .3s ease;
+        margin-top: 0;
+    }
+    .adv-panel.open { max-height: 600px; opacity: 1; margin-top: 12px; }
+    .adv-panel-inner {
+        border: 1px solid #e4dcf5; border-radius: 10px; padding: 14px;
+        background: #fbfaff;
+    }
     #pet {
         position: fixed; left: 100px; top: 200px;
         pointer-events: auto; cursor: grab;
@@ -75,18 +120,29 @@
     <div class="row">
         <div><label>行数(0=自动)</label><input type="number" id="rows" value="0"></div>
         <div><label>列数(0=自动)</label><input type="number" id="cols" value="0"></div>
-        <div><label>帧率 FPS</label><input type="number" id="fps" value="10"></div>
-        <div><label>桌宠大小</label><input type="range" id="size" min="60" max="360" value="160"></div>
     </div>
 
-    <div class="row">
-        <div>
-            <label>抠色容差：<span id="tolVal">40</span></label>
-            <input type="range" id="tol" min="0" max="120" value="40">
-        </div>
-        <div>
-            <label>最小实体尺寸(px)：<span id="minVal">12</span></label>
-            <input type="range" id="minsize" min="4" max="200" value="12">
+    <div class="adv-toggle" id="advToggle">
+        <span class="arrow">▶</span>
+        <span>精细化切图（实体大小 / 帧率 / 容差 / 最小实体）</span>
+    </div>
+    <div class="adv-panel" id="advPanel">
+        <div class="adv-panel-inner">
+            <div class="field">
+                <label>实体大小：<span id="sizeVal">160</span>px</label>
+                <input type="range" id="size" min="60" max="360" value="160">
+            </div>
+            <div class="row">
+                <div><label>帧率 FPS</label><input type="number" id="fps" value="10"></div>
+                <div>
+                    <label>抠色容差：<span id="tolVal">40</span></label>
+                    <input type="range" id="tol" min="0" max="120" value="40">
+                </div>
+            </div>
+            <div class="field">
+                <label>最小实体尺寸(px)：<span id="minVal">12</span></label>
+                <input type="range" id="minsize" min="4" max="200" value="12">
+            </div>
         </div>
     </div>
 
@@ -129,7 +185,16 @@
 
     $('tol').addEventListener('input', e => $('tolVal').textContent = e.target.value);
     $('minsize').addEventListener('input', e => $('minVal').textContent = e.target.value);
-    $('size').addEventListener('input', e => { $('pet').style.width = e.target.value + 'px'; });
+    $('size').addEventListener('input', e => {
+        $('sizeVal').textContent = e.target.value;
+        $('pet').style.width = e.target.value + 'px';
+    });
+
+    // 精细化切图折叠面板
+    $('advToggle').addEventListener('click', () => {
+        $('advToggle').classList.toggle('open');
+        $('advPanel').classList.toggle('open');
+    });
 
     $('file').addEventListener('change', e => {
         const f = e.target.files[0];
@@ -148,14 +213,38 @@
         pts.forEach(([x,y]) => { const i=(y*w+x)*4; r+=data[i]; g+=data[i+1]; b+=data[i+2]; });
         return [r/4, g/4, b/4];
     }
+    // 只把"与图像边缘连通"的背景色像素判为背景（从四边 flood fill）。
+    // 被前景包围的内部区域（如猫咪身体内与背景同色的白块）会保留为前景，避免抠穿内部。
     function buildMask(data, w, h, bg, tol) {
         const tolSq = tol*tol*3;
-        const mask = new Uint8Array(w*h);
+        const n = w*h;
+        // bgLike：颜色接近背景 或 本身近乎透明，作为"可能是背景"的候选
+        const bgLike = new Uint8Array(n);
         for (let i=0, p=0; i<data.length; i+=4, p++) {
             const dr=data[i]-bg[0], dg=data[i+1]-bg[1], db=data[i+2]-bg[2];
-            const isBg = (dr*dr+dg*dg+db*db) <= tolSq;
-            mask[p] = (!isBg && data[i+3] > 16) ? 1 : 0;
+            const nearBg = (dr*dr+dg*dg+db*db) <= tolSq;
+            bgLike[p] = (nearBg || data[i+3] <= 16) ? 1 : 0;
         }
+        // 从四条边界的 bgLike 像素做 BFS，标记"外部背景"
+        const outsideBg = new Uint8Array(n);
+        const stack = [];
+        function seed(x, y) {
+            const k = y*w + x;
+            if (bgLike[k] && !outsideBg[k]) { outsideBg[k]=1; stack.push(k); }
+        }
+        for (let x=0; x<w; x++) { seed(x,0); seed(x,h-1); }
+        for (let y=0; y<h; y++) { seed(0,y); seed(w-1,y); }
+        while (stack.length) {
+            const k = stack.pop();
+            const x = k % w, y = (k-x)/w;
+            if (x>0) seed(x-1,y);
+            if (x<w-1) seed(x+1,y);
+            if (y>0) seed(x,y-1);
+            if (y<h-1) seed(x,y+1);
+        }
+        // 前景 = 不是"外部可达背景"的像素
+        const mask = new Uint8Array(n);
+        for (let p=0; p<n; p++) mask[p] = outsideBg[p] ? 0 : 1;
         return mask;
     }
     function segmentColumns(mask, w, y0, y1, minSize) {
