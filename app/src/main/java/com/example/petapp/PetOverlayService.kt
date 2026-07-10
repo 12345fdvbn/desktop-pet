@@ -14,17 +14,24 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import kotlin.math.abs
 
 /**
  * 悬浮窗桌宠服务。
- * 把切好的帧动画绘制在一个可拖动的悬浮 PetView 上，飘在其它 App 之上。
+ * 支持多状态：每个状态是一组帧动画，点击桌宠循环切换到下一个状态。
  */
 class PetOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var petView: PetView? = null
     private lateinit var layoutParams: WindowManager.LayoutParams
+
+    // 每个状态预切好的帧与帧率
+    private val stateFrames = mutableListOf<List<Bitmap>>()
+    private val stateFps = mutableListOf<Int>()
+    private val stateNames = mutableListOf<String>()
+    private var currentState = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -35,49 +42,61 @@ class PetOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val imagePath = intent?.getStringExtra(EXTRA_IMAGE_PATH)
-        val rows = intent?.getIntExtra(EXTRA_ROWS, 2) ?: 2
-        val cols = intent?.getIntExtra(EXTRA_COLS, 6) ?: 6
-        val fps = intent?.getIntExtra(EXTRA_FPS, 10) ?: 10
+        val statesJson = intent?.getStringExtra(EXTRA_STATES_JSON)
         val sizeDp = intent?.getIntExtra(EXTRA_SIZE_DP, 160) ?: 160
-        val removeBg = intent?.getBooleanExtra(EXTRA_REMOVE_BG, true) ?: true
-        val tolerance = intent?.getIntExtra(EXTRA_TOLERANCE, 40) ?: 40
 
-        if (imagePath == null) {
+        if (statesJson.isNullOrEmpty()) {
             stopSelf()
             return START_NOT_STICKY
         }
 
-        showOverlay(imagePath, rows, cols, fps, sizeDp, removeBg, tolerance)
+        if (!buildStates(statesJson)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        showOverlay(sizeDp)
         return START_STICKY
     }
 
-    private fun showOverlay(
-        imagePath: String, rows: Int, cols: Int, fps: Int, sizeDp: Int,
-        removeBg: Boolean, tolerance: Int
-    ) {
+    /** 解析状态 JSON，逐个切帧缓存。返回是否至少有一个可用状态。 */
+    private fun buildStates(statesJson: String): Boolean {
+        stateFrames.clear()
+        stateFps.clear()
+        stateNames.clear()
+        currentState = 0
+
+        try {
+            val arr = org.json.JSONArray(statesJson)
+            for (i in 0 until arr.length()) {
+                val st = PetState.fromJson(arr.getJSONObject(i))
+                val sheet = BitmapFactory.decodeFile(st.imagePath) ?: continue
+                val frames = try {
+                    if (st.removeBg)
+                        SpriteSlicer.gridSlice(sheet, st.rows, st.cols, st.tolerance)
+                    else
+                        SpriteSlicer.slice(sheet, st.rows, st.cols, false, st.tolerance)
+                } catch (e: Exception) {
+                    continue
+                }
+                if (frames.isNotEmpty()) {
+                    stateFrames.add(frames)
+                    stateFps.add(st.fps)
+                    stateNames.add(st.name)
+                }
+            }
+        } catch (e: Exception) {
+            return false
+        }
+        return stateFrames.isNotEmpty()
+    }
+
+    private fun showOverlay(sizeDp: Int) {
         removeOverlay()
 
-        val sheet: Bitmap = BitmapFactory.decodeFile(imagePath) ?: run {
-            stopSelf()
-            return
-        }
-
-        val frames = try {
-            if (removeBg) SpriteSlicer.gridSlice(sheet, rows, cols, tolerance)
-            else SpriteSlicer.slice(sheet, rows, cols, false, tolerance)
-        } catch (e: Exception) {
-            stopSelf()
-            return
-        }
-        if (frames.isEmpty()) {
-            stopSelf()
-            return
-        }
-
         val view = PetView(this).apply {
-            setFrames(frames)
-            setFps(fps)
+            setFrames(stateFrames[currentState])
+            setFps(stateFps[currentState])
             start()
         }
         petView = view
@@ -108,6 +127,21 @@ class PetOverlayService : Service() {
         windowManager.addView(view, layoutParams)
     }
 
+    /** 切换到下一个状态。 */
+    private fun switchToNextState() {
+        if (stateFrames.size <= 1) {
+            // 只有一个状态时，点击给个提示
+            Toast.makeText(this, "只有一个状态：${stateNames.getOrElse(0){""}}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        currentState = (currentState + 1) % stateFrames.size
+        petView?.let {
+            it.setFrames(stateFrames[currentState])
+            it.setFps(stateFps[currentState])
+        }
+        Toast.makeText(this, stateNames[currentState], Toast.LENGTH_SHORT).show()
+    }
+
     private fun attachDragHandler(view: View) {
         var initialX = 0
         var initialY = 0
@@ -135,7 +169,10 @@ class PetOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) v.performClick()
+                    if (!moved) {
+                        v.performClick()
+                        switchToNextState()
+                    }
                     true
                 }
                 else -> false
@@ -157,7 +194,7 @@ class PetOverlayService : Service() {
 
         val notification: Notification = Notification.Builder(this, channelId)
             .setContentTitle("桌宠运行中")
-            .setContentText("点击 App 可停止或更换")
+            .setContentText("点击桌宠可切换状态")
             .setSmallIcon(R.mipmap.ic_launcher)
             .build()
 
@@ -181,13 +218,7 @@ class PetOverlayService : Service() {
     }
 
     companion object {
-        const val EXTRA_IMAGE_PATH = "image_path"
-        const val EXTRA_ROWS = "rows"
-        const val EXTRA_COLS = "cols"
-        const val EXTRA_FPS = "fps"
+        const val EXTRA_STATES_JSON = "states_json"
         const val EXTRA_SIZE_DP = "size_dp"
-        const val EXTRA_REMOVE_BG = "remove_bg"
-        const val EXTRA_TOLERANCE = "tolerance"
-        const val ACTION_STOP = "com.example.petapp.STOP"
     }
 }

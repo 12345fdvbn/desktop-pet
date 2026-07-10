@@ -21,4 +21,12 @@
     <string name="label_remove_bg">自动去除纯色背景</string>
     <string name="label_tolerance">抠色容差（越大抠得越多）</string>
     <string name="label_size">桌宠大小</string>
+    <string name="hint_state_name">状态名称（如 idle / walk）</string>
+    <string name="btn_save_state">保存为状态</string>
+    <string name="label_states">已保存状态（桌宠点击循环切换）</string>
+    <string name="btn_delete">删除</string>
+    <string name="msg_state_saved">已保存状态</string>
+    <string name="err_no_states">请先至少保存一个状态</string>
+    <string name="msg_states_started">桌宠已启动，点击它可切换状态</string>
+    <string name="btn_preview_slice">切割预览</string>
 </resources>
