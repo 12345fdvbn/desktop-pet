@@ -42,7 +42,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.btnPick.setOnClickListener { pickImage.launch("image/*") }
-        binding.btnPlay.setOnClickListener { togglePreview() }
+        binding.btnPreview.setOnClickListener { doPreview() }
+        binding.btnPlay.setOnClickListener { togglePlay() }
         binding.btnSaveState.setOnClickListener { saveCurrentAsState() }
         binding.btnStart.setOnClickListener { startPet() }
         binding.btnStop.setOnClickListener { stopPet() }
@@ -60,8 +61,26 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
         })
 
+        updateMinSizeLabel(binding.seekMinSize.progress)
+        binding.seekMinSize.setOnSeekBarChangeListener(object :
+            android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(
+                sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean
+            ) {
+                updateMinSizeLabel(progress)
+            }
+
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+
         states.addAll(PetStateStore.load(this))
         renderStates()
+    }
+
+    private fun updateMinSizeLabel(progress: Int) {
+        binding.textMinSize.text =
+            getString(R.string.label_min_size) + "：" + progress.coerceAtLeast(1) + "px"
     }
 
     private fun updateSizeLabel(progress: Int) {
@@ -107,53 +126,58 @@ class MainActivity : AppCompatActivity() {
 
     private fun tolerance(): Int = binding.seekTolerance.progress
 
+    private fun minSize(): Int = binding.seekMinSize.progress.coerceAtLeast(1)
+
     private fun petSizeDp(): Int = binding.seekSize.progress.coerceIn(60, 360)
 
-    /** 三态循环：关闭 -> 切割态(网格) -> 播放态(动画) -> 关闭。 */
-    private fun togglePreview() {
+    /** 切割预览：按最小实体尺寸自动计算行列，切帧后平铺网格显示。 */
+    private fun doPreview() {
         val src = sheet
         if (src == null) {
             toast(getString(R.string.err_no_image))
             return
         }
-        when (previewMode) {
-            0 -> {
-                // 进入切割态：自动检测/网格切割并平铺网格
-                val (rows, cols, fps) = readParams()
-                val result = try {
-                    SpriteSlicer.autoSlice(src, rows, cols, tolerance())
-                } catch (e: Exception) {
-                    toast(getString(R.string.err_slice) + ": " + e.message)
-                    return
-                }
-                if (result.frames.isEmpty()) {
-                    toast(getString(R.string.err_no_frames))
-                    return
-                }
-                previewFrames = result.frames
-                // 回填自动计算出的行列，便于保存状态时记录
-                binding.editRows.setText(result.rows.toString())
-                binding.editCols.setText(result.cols.toString())
-                binding.petView.setFrames(previewFrames)
-                binding.petView.setFps(fps)
-                binding.petView.showGrid()
-                previewMode = 1
-                binding.btnPlay.text = getString(R.string.btn_play)
-                toast(result.message)
-            }
-            1 -> {
-                // 进入播放态
-                binding.petView.showAnimation()
-                previewMode = 2
-                binding.btnPlay.text = getString(R.string.btn_stop)
-            }
-            else -> {
-                // 关闭预览
-                binding.petView.stop()
-                binding.petView.setFrames(emptyList())
-                previewMode = 0
-                binding.btnPlay.text = getString(R.string.btn_preview_slice)
-            }
+        val (rows, cols, fps) = readParams()
+        val result = try {
+            SpriteSlicer.autoSlice(src, rows, cols, tolerance(), minSize())
+        } catch (e: Exception) {
+            toast(getString(R.string.err_slice) + ": " + e.message)
+            return
+        }
+        if (result.frames.isEmpty()) {
+            toast(getString(R.string.err_no_frames))
+            return
+        }
+        previewFrames = result.frames
+        // 回填自动计算出的行列
+        binding.editRows.setText(result.rows.toString())
+        binding.editCols.setText(result.cols.toString())
+        binding.petView.setFrames(previewFrames)
+        binding.petView.setFps(fps)
+        binding.petView.showGrid()
+        previewMode = 1
+        binding.btnPlay.text = getString(R.string.btn_play)
+        toast(result.message)
+    }
+
+    /** 播放/停止切换：播放态用绿色背景，方便检查白色是否被抠透明。 */
+    private fun togglePlay() {
+        if (previewFrames.isEmpty()) {
+            toast(getString(R.string.err_no_frames))
+            return
+        }
+        if (previewMode == 2) {
+            // 停止 -> 回到切割态
+            binding.petView.showGrid()
+            previewMode = 1
+            binding.btnPlay.text = getString(R.string.btn_play)
+        } else {
+            // 播放
+            val (_, _, fps) = readParams()
+            binding.petView.setFps(fps)
+            binding.petView.showAnimation()
+            previewMode = 2
+            binding.btnPlay.text = getString(R.string.btn_stop_preview)
         }
     }
 
@@ -167,7 +191,7 @@ class MainActivity : AppCompatActivity() {
         // 若还没预览过，先跑一次自动检测拿到行列
         var (rows, cols, fps) = readParams()
         if (rows <= 0 || cols <= 0) {
-            val r = SpriteSlicer.autoSlice(bmp, rows, cols, tolerance())
+            val r = SpriteSlicer.autoSlice(bmp, rows, cols, tolerance(), minSize())
             if (r.frames.isEmpty()) {
                 toast(getString(R.string.err_no_frames))
                 return

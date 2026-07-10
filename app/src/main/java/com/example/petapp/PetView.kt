@@ -31,6 +31,7 @@ class PetView @JvmOverloads constructor(
     private var lastFrameTime = 0L
     private var playing = false
     private var mode = Mode.ANIMATION
+    private var greenScreen = false
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -67,15 +68,17 @@ class PetView @JvmOverloads constructor(
         frameDurationMs = (1000L / safeFps)
     }
 
-    /** 切换到播放态并开始动画。 */
+    /** 切换到播放态并开始动画。播放态用绿色背景，方便检查白色是否被抠透明。 */
     fun showAnimation() {
         mode = Mode.ANIMATION
+        greenScreen = true
         start()
     }
 
     /** 切换到切割态（网格平铺），停止动画。 */
     fun showGrid() {
         mode = Mode.GRID
+        greenScreen = false
         stop()
         invalidate()
     }
@@ -102,6 +105,7 @@ class PetView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (greenScreen) canvas.drawColor(0xFF00FF00.toInt())
         if (frames.isEmpty()) return
         if (mode == Mode.ANIMATION) drawAnimation(canvas) else drawGrid(canvas)
     }

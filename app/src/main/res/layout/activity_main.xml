@@ -81,15 +81,22 @@
         </LinearLayout>
     </LinearLayout>
 
-    <CheckBox
-        android:id="@+id/checkRemoveBg"
+    <TextView
+        android:id="@+id/textMinSize"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:checked="true"
-        android:text="@string/label_remove_bg" />
+        android:text="@string/label_min_size" />
+
+    <SeekBar
+        android:id="@+id/seekMinSize"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="200"
+        android:progress="12" />
 
     <TextView
+        android:id="@+id/textTolerance"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
@@ -130,12 +137,20 @@
             android:text="@string/btn_pick" />
 
         <Button
-            android:id="@+id/btnPlay"
+            android:id="@+id/btnPreview"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="@string/btn_preview_slice" />
+
+        <Button
+            android:id="@+id/btnPlay"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/btn_play" />
     </LinearLayout>
 
     <LinearLayout

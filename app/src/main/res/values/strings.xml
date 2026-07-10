@@ -29,4 +29,6 @@
     <string name="err_no_states">请先至少保存一个状态</string>
     <string name="msg_states_started">桌宠已启动，点击它可切换状态</string>
     <string name="btn_preview_slice">切割预览</string>
+    <string name="label_min_size">最小实体尺寸（越大越能忽略碎片，自动计算行列）</string>
+    <string name="btn_stop_preview">停止</string>
 </resources>
