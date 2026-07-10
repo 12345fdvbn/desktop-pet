@@ -40,17 +40,22 @@ class PetOverlayService : Service() {
         val cols = intent?.getIntExtra(EXTRA_COLS, 6) ?: 6
         val fps = intent?.getIntExtra(EXTRA_FPS, 10) ?: 10
         val sizeDp = intent?.getIntExtra(EXTRA_SIZE_DP, 160) ?: 160
+        val removeBg = intent?.getBooleanExtra(EXTRA_REMOVE_BG, true) ?: true
+        val tolerance = intent?.getIntExtra(EXTRA_TOLERANCE, 40) ?: 40
 
         if (imagePath == null) {
             stopSelf()
             return START_NOT_STICKY
         }
 
-        showOverlay(imagePath, rows, cols, fps, sizeDp)
+        showOverlay(imagePath, rows, cols, fps, sizeDp, removeBg, tolerance)
         return START_STICKY
     }
 
-    private fun showOverlay(imagePath: String, rows: Int, cols: Int, fps: Int, sizeDp: Int) {
+    private fun showOverlay(
+        imagePath: String, rows: Int, cols: Int, fps: Int, sizeDp: Int,
+        removeBg: Boolean, tolerance: Int
+    ) {
         removeOverlay()
 
         val sheet: Bitmap = BitmapFactory.decodeFile(imagePath) ?: run {
@@ -59,7 +64,8 @@ class PetOverlayService : Service() {
         }
 
         val frames = try {
-            SpriteSlicer.slice(sheet, rows, cols)
+            if (removeBg) SpriteSlicer.gridSlice(sheet, rows, cols, tolerance)
+            else SpriteSlicer.slice(sheet, rows, cols, false, tolerance)
         } catch (e: Exception) {
             stopSelf()
             return
@@ -180,6 +186,8 @@ class PetOverlayService : Service() {
         const val EXTRA_COLS = "cols"
         const val EXTRA_FPS = "fps"
         const val EXTRA_SIZE_DP = "size_dp"
+        const val EXTRA_REMOVE_BG = "remove_bg"
+        const val EXTRA_TOLERANCE = "tolerance"
         const val ACTION_STOP = "com.example.petapp.STOP"
     }
 }

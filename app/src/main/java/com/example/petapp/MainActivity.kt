@@ -35,6 +35,24 @@ class MainActivity : AppCompatActivity() {
         binding.btnPlay.setOnClickListener { togglePreview() }
         binding.btnStart.setOnClickListener { startPet() }
         binding.btnStop.setOnClickListener { stopPet() }
+
+        updateSizeLabel(binding.seekSize.progress)
+        binding.seekSize.setOnSeekBarChangeListener(object :
+            android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(
+                sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean
+            ) {
+                updateSizeLabel(progress)
+            }
+
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+    }
+
+    private fun updateSizeLabel(progress: Int) {
+        val dp = progress.coerceIn(60, 360)
+        binding.textSize.text = getString(R.string.label_size) + "：" + dp + "dp"
     }
 
     private fun loadImage(uri: Uri) {
@@ -72,6 +90,12 @@ class MainActivity : AppCompatActivity() {
         return Triple(rows, cols, fps)
     }
 
+    private fun removeBg(): Boolean = binding.checkRemoveBg.isChecked
+
+    private fun tolerance(): Int = binding.seekTolerance.progress
+
+    private fun petSizeDp(): Int = binding.seekSize.progress.coerceIn(60, 360)
+
     private fun togglePreview() {
         val src = sheet
         if (src == null) {
@@ -90,7 +114,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
-            val frames = SpriteSlicer.slice(src, rows, cols)
+            val frames = if (removeBg())
+                SpriteSlicer.gridSlice(src, rows, cols, tolerance())
+            else
+                SpriteSlicer.slice(src, rows, cols, false, tolerance())
             if (frames.isEmpty()) {
                 toast(getString(R.string.err_no_frames))
                 return
@@ -126,7 +153,9 @@ class MainActivity : AppCompatActivity() {
             putExtra(PetOverlayService.EXTRA_ROWS, rows)
             putExtra(PetOverlayService.EXTRA_COLS, cols)
             putExtra(PetOverlayService.EXTRA_FPS, fps)
-            putExtra(PetOverlayService.EXTRA_SIZE_DP, 160)
+            putExtra(PetOverlayService.EXTRA_SIZE_DP, petSizeDp())
+            putExtra(PetOverlayService.EXTRA_REMOVE_BG, removeBg())
+            putExtra(PetOverlayService.EXTRA_TOLERANCE, tolerance())
         }
         startForegroundService(intent)
         toast(getString(R.string.msg_pet_started))

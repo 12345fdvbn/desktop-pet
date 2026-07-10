@@ -18,4 +18,7 @@
     <string name="msg_need_overlay">请授予悬浮窗权限后再启动桌宠</string>
     <string name="msg_pet_started">桌宠已启动，返回桌面查看</string>
     <string name="msg_pet_stopped">桌宠已停止</string>
+    <string name="label_remove_bg">自动去除纯色背景</string>
+    <string name="label_tolerance">抠色容差（越大抠得越多）</string>
+    <string name="label_size">桌宠大小</string>
 </resources>

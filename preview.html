@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌宠预览（多状态切换）</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        background: linear-gradient(135deg, #e8ecf3, #f7f9fc);
+        min-height: 100vh;
+    }
+    .panel { max-width: 560px; margin: 0 auto; padding: 20px; }
+    h1 { font-size: 20px; color: #333; }
+    .hint { color: #888; font-size: 13px; line-height: 1.6; }
+    .row { display: flex; gap: 12px; margin-top: 12px; }
+    .row > div { flex: 1; }
+    label { font-size: 13px; color: #555; display: block; margin-bottom: 4px; }
+    input[type=number], input[type=text] {
+        width: 100%; padding: 8px; border: 1px solid #ccc;
+        border-radius: 6px; font-size: 14px;
+    }
+    input[type=range] { width: 100%; }
+    button {
+        padding: 9px 14px; border: none; border-radius: 6px;
+        background: #6650a4; color: #fff; font-size: 14px; cursor: pointer;
+        margin-top: 10px; margin-right: 8px;
+    }
+    button.ghost { background: #ded8ec; color: #4a3d75; }
+    #pet {
+        position: fixed; left: 100px; top: 200px;
+        pointer-events: auto; cursor: grab;
+        image-rendering: pixelated; touch-action: none; user-select: none;
+        display: none; z-index: 999;
+    }
+    .box {
+        margin-top: 12px; width: 100%; min-height: 120px;
+        background:
+            linear-gradient(45deg, #ddd 25%, transparent 25%),
+            linear-gradient(-45deg, #ddd 25%, transparent 25%),
+            linear-gradient(45deg, transparent 75%, #ddd 75%),
+            linear-gradient(-45deg, transparent 75%, #ddd 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+        border: 1px solid #ccc; border-radius: 8px;
+        display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px;
+        padding: 8px;
+    }
+    #previewCanvas { max-width: 100%; max-height: 180px; }
+    .thumb { border: 1px dashed #aaa; background: rgba(255,255,255,.3); }
+    #status { margin-top: 8px; font-size: 13px; color: #6650a4; font-weight: bold; }
+    .states { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .state-chip {
+        border: 1px solid #6650a4; border-radius: 8px; padding: 6px 10px;
+        font-size: 13px; color: #4a3d75; background: #fff; cursor: pointer;
+        display: flex; align-items: center; gap: 6px;
+    }
+    .state-chip.active { background: #6650a4; color: #fff; }
+    .state-chip span.del { color: #d33; font-weight: bold; }
+    hr { border: none; border-top: 1px dashed #ccc; margin: 16px 0; }
+</style>
+</head>
+<body>
+<div class="panel">
+    <h1>🐾 桌宠预览（多状态）</h1>
+    <p class="hint">
+        流程：选图 → 自动检测切割 → 命名并"保存为状态" → 可继续换图做下一个状态。<br>
+        点击桌面上的桌宠会<b>循环切换状态</b>（如 idle → walk → jump …）。棋盘格代表透明。
+    </p>
+
+    <input type="file" id="file" accept="image/*">
+
+    <div class="row">
+        <div><label>行数(0=自动)</label><input type="number" id="rows" value="0"></div>
+        <div><label>列数(0=自动)</label><input type="number" id="cols" value="0"></div>
+        <div><label>帧率 FPS</label><input type="number" id="fps" value="10"></div>
+        <div><label>桌宠大小</label><input type="range" id="size" min="60" max="360" value="160"></div>
+    </div>
+
+    <div class="row">
+        <div>
+            <label>抠色容差：<span id="tolVal">40</span></label>
+            <input type="range" id="tol" min="0" max="120" value="40">
+        </div>
+        <div>
+            <label>最小实体尺寸(px)：<span id="minVal">12</span></label>
+            <input type="range" id="minsize" min="4" max="200" value="12">
+        </div>
+    </div>
+
+    <div id="status">尚未加载图片</div>
+
+    <label style="margin-top:12px;">当前切割结果：</label>
+    <div class="box" id="framesBox"></div>
+
+    <label style="margin-top:12px;">动画预览：</label>
+    <div class="box"><canvas id="previewCanvas"></canvas></div>
+
+    <button id="btnDetect">自动检测并切割</button>
+    <button id="btnPlay" class="ghost">播放当前</button>
+
+    <div class="row">
+        <div><label>状态名称</label><input type="text" id="stateName" placeholder="例如 idle / walk / jump"></div>
+        <div style="flex:0 0 auto; display:flex; align-items:flex-end;">
+            <button id="btnSaveState">保存为状态</button>
+        </div>
+    </div>
+
+    <hr>
+
+    <label>已保存状态（点击试播，桌宠点击会按此顺序循环切换）：</label>
+    <div class="states" id="statesList"></div>
+
+    <button id="btnFloat">放到桌面(可拖，点击切换状态)</button>
+    <button id="btnStop" class="ghost">停止</button>
+</div>
+
+<canvas id="pet"></canvas>
+
+<script>
+    let sheet = null;
+    let currentFrames = [];        // 当前切割结果
+    let states = [];               // [{name, frames}]
+    let floatStateIdx = 0;
+    let previewTimer = null, floatTimer = null;
+    const $ = id => document.getElementById(id);
+
+    $('tol').addEventListener('input', e => $('tolVal').textContent = e.target.value);
+    $('minsize').addEventListener('input', e => $('minVal').textContent = e.target.value);
+    $('size').addEventListener('input', e => { $('pet').style.width = e.target.value + 'px'; });
+
+    $('file').addEventListener('change', e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const img = new Image();
+        img.onload = () => {
+            sheet = img;
+            $('status').textContent = `图片已加载：${img.width}×${img.height}，点击"自动检测并切割"`;
+        };
+        img.src = URL.createObjectURL(f);
+    });
+
+    function estimateBg(data, w, h) {
+        const pts = [[0,0],[w-1,0],[0,h-1],[w-1,h-1]];
+        let r=0,g=0,b=0;
+        pts.forEach(([x,y]) => { const i=(y*w+x)*4; r+=data[i]; g+=data[i+1]; b+=data[i+2]; });
+        return [r/4, g/4, b/4];
+    }
+    function buildMask(data, w, h, bg, tol) {
+        const tolSq = tol*tol*3;
+        const mask = new Uint8Array(w*h);
+        for (let i=0, p=0; i<data.length; i+=4, p++) {
+            const dr=data[i]-bg[0], dg=data[i+1]-bg[1], db=data[i+2]-bg[2];
+            const isBg = (dr*dr+dg*dg+db*db) <= tolSq;
+            mask[p] = (!isBg && data[i+3] > 16) ? 1 : 0;
+        }
+        return mask;
+    }
+    function segmentColumns(mask, w, y0, y1, minSize) {
+        const colHas = new Array(w).fill(false);
+        for (let x=0; x<w; x++) for (let y=y0; y<y1; y++) if (mask[y*w+x]) { colHas[x]=true; break; }
+        const bands=[]; let start=-1;
+        for (let x=0; x<=w; x++) {
+            if (x<w && colHas[x]) { if(start<0) start=x; }
+            else { if(start>=0){ if(x-start>=minSize) bands.push([start,x]); start=-1; } }
+        }
+        return bands;
+    }
+    function segmentRows(mask, w, h, minSize) {
+        const rowHas = new Array(h).fill(false);
+        for (let y=0; y<h; y++) for (let x=0; x<w; x++) if (mask[y*w+x]) { rowHas[y]=true; break; }
+        const bands=[]; let start=-1;
+        for (let y=0; y<=h; y++) {
+            if (y<h && rowHas[y]) { if(start<0) start=y; }
+            else { if(start>=0){ if(y-start>=minSize) bands.push([start,y]); start=-1; } }
+        }
+        return bands;
+    }
+    function tightBox(mask, w, x0, x1, y0, y1) {
+        let minX=x1,maxX=x0,minY=y1,maxY=y0;
+        for (let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) if(mask[y*w+x]){
+            if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+        }
+        if(minX>maxX) return null;
+        return [minX,maxX+1,minY,maxY+1];
+    }
+
+    // 在格子内用 BFS 找最大连通域，返回属于该域的像素集合(Set)与包围盒
+    function largestComponentInCell(mask, W, gx0, gx1, gy0, gy1) {
+        const visited = new Set();
+        let best = { size: 0, pixels: null, box: null };
+        for (let sy=gy0; sy<gy1; sy++) {
+            for (let sx=gx0; sx<gx1; sx++) {
+                const startKey = sy*W+sx;
+                if (!mask[startKey] || visited.has(startKey)) continue;
+                // BFS，限制在格子范围内
+                const stack=[startKey]; visited.add(startKey);
+                const comp=[]; let minX=sx,maxX=sx,minY=sy,maxY=sy;
+                while(stack.length){
+                    const k=stack.pop(); comp.push(k);
+                    const x=k%W, y=(k-x)/W;
+                    if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+                    const nb=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+                    for(const [nx,ny] of nb){
+                        if(nx<gx0||nx>=gx1||ny<gy0||ny>=gy1) continue;
+                        const nk=ny*W+nx;
+                        if(mask[nk] && !visited.has(nk)){ visited.add(nk); stack.push(nk); }
+                    }
+                }
+                if(comp.length>best.size){
+                    best={ size:comp.length, pixels:new Set(comp), box:[minX,maxX+1,minY,maxY+1] };
+                }
+            }
+        }
+        return best;
+    }
+
+    // 网格均分：按 rows×cols 切格，每格取"最大连通域"，去掉边缘邻居碎片
+    function gridSliceTight(full, mask, rows, cols) {
+        const W=full.width, H=full.height;
+        const cw=Math.floor(W/cols), ch=Math.floor(H/rows);
+        const fctx=full.getContext('2d');
+        const srcData=fctx.getImageData(0,0,W,H);
+
+        const comps=[];
+        for(let r=0;r<rows;r++){
+            for(let c=0;c<cols;c++){
+                const gx0=c*cw, gy0=r*ch, gx1=gx0+cw, gy1=gy0+ch;
+                const comp=largestComponentInCell(mask, W, gx0, gx1, gy0, gy1);
+                comps.push(comp.box ? comp : { pixels:null, box:[gx0,gx1,gy0,gy1] });
+            }
+        }
+        let maxW=0,maxH=0;
+        comps.forEach(cp=>{const[x0,x1,y0,y1]=cp.box;maxW=Math.max(maxW,x1-x0);maxH=Math.max(maxH,y1-y0);});
+
+        currentFrames=comps.map(cp=>{
+            const [x0,x1,y0,y1]=cp.box;
+            const bw=x1-x0, bh=y1-y0;
+            const fc=document.createElement('canvas'); fc.width=maxW; fc.height=maxH;
+            const cctx=fc.getContext('2d');
+            const out=cctx.createImageData(bw,bh);
+            for(let y=0;y<bh;y++){
+                for(let x=0;x<bw;x++){
+                    const sx=x0+x, sy=y0+y, sk=sy*W+sx;
+                    const di=(y*bw+x)*4;
+                    // 只保留属于最大连通域的像素（若无连通信息则保留 mask 前景）
+                    const keep = cp.pixels ? cp.pixels.has(sk) : mask[sk];
+                    if(keep){
+                        const si=sk*4;
+                        out.data[di]=srcData.data[si];
+                        out.data[di+1]=srcData.data[si+1];
+                        out.data[di+2]=srcData.data[si+2];
+                        out.data[di+3]=srcData.data[si+3];
+                    } else {
+                        out.data[di+3]=0;
+                    }
+                }
+            }
+            // 居中放入统一画布
+            const tmp=document.createElement('canvas'); tmp.width=bw; tmp.height=bh;
+            tmp.getContext('2d').putImageData(out,0,0);
+            cctx.drawImage(tmp,(maxW-bw)/2,(maxH-bh)/2);
+            return fc;
+        });
+        renderThumbs();
+        $('status').textContent=`✅ 网格+连通域 ${rows}×${cols}，共 ${currentFrames.length} 帧（统一 ${maxW}×${maxH}）`;
+    }
+
+    function autoSlice() {
+        const tol=parseInt($('tol').value)||0;
+        const minSize=parseInt($('minsize').value)||12;
+        const rowsHint=parseInt($('rows').value)||0;
+        const colsHint=parseInt($('cols').value)||0;
+
+        const full=document.createElement('canvas');
+        full.width=sheet.width; full.height=sheet.height;
+        const fctx=full.getContext('2d');
+        fctx.drawImage(sheet,0,0);
+        const imgData=fctx.getImageData(0,0,full.width,full.height);
+        const d=imgData.data;
+        const bg=estimateBg(d,full.width,full.height);
+        const mask=buildMask(d,full.width,full.height,bg,tol);
+        for(let i=0,p=0;i<d.length;i+=4,p++) if(!mask[p]) d[i+3]=0;
+        fctx.putImageData(imgData,0,0);
+
+        // 模式一：行列都已知 -> 网格均分 + 每格抠背景紧致居中（最可靠）
+        if (rowsHint > 0 && colsHint > 0) {
+            gridSliceTight(full, mask, rowsHint, colsHint);
+            return;
+        }
+
+        let rowBands=segmentRows(mask,full.width,full.height,minSize);
+        if(rowsHint>0 && rowBands.length!==rowsHint){
+            rowBands=[]; const rh=Math.floor(full.height/rowsHint);
+            for(let r=0;r<rowsHint;r++) rowBands.push([r*rh,(r+1)*rh]);
+        }
+        const boxes=[];
+        rowBands.forEach(([y0,y1])=>{
+            segmentColumns(mask,full.width,y0,y1,minSize).forEach(([x0,x1])=>{
+                const tb=tightBox(mask,full.width,x0,x1,y0,y1); if(tb) boxes.push(tb);
+            });
+        });
+        let maxW=0,maxH=0;
+        boxes.forEach(([x0,x1,y0,y1])=>{maxW=Math.max(maxW,x1-x0);maxH=Math.max(maxH,y1-y0);});
+        currentFrames=boxes.map(([x0,x1,y0,y1])=>{
+            const cw=x1-x0,ch=y1-y0;
+            const fc=document.createElement('canvas'); fc.width=maxW; fc.height=maxH;
+            fc.getContext('2d').drawImage(full,x0,y0,cw,ch,(maxW-cw)/2,(maxH-ch)/2,cw,ch);
+            return fc;
+        });
+
+        // 保底：自动检测切不出有效帧时，回退到"按行列均分"（用原图，不抠背景，保证有画面）
+        if (currentFrames.length < 2) {
+            const gridRows = rowsHint > 0 ? rowsHint : 2;
+            const gridCols = parseInt(prompt(
+                `自动检测只找到 ${currentFrames.length} 帧，可能背景色不纯或容差过大。\n` +
+                `已回退为"均分模式"。请输入列数：`, '6')) || 6;
+            currentFrames = [];
+            const cw = Math.floor(sheet.width / gridCols);
+            const ch = Math.floor(sheet.height / gridRows);
+            const src = document.createElement('canvas');
+            src.width = sheet.width; src.height = sheet.height;
+            src.getContext('2d').drawImage(sheet, 0, 0);
+            for (let r=0; r<gridRows; r++) for (let c=0; c<gridCols; c++) {
+                const fc=document.createElement('canvas'); fc.width=cw; fc.height=ch;
+                fc.getContext('2d').drawImage(src, c*cw, r*ch, cw, ch, 0, 0, cw, ch);
+                currentFrames.push(fc);
+            }
+            renderThumbs();
+            $('status').textContent=`⚠️ 自动检测失败，已按 ${gridRows}×${gridCols} 均分，共 ${currentFrames.length} 帧。可调小容差后重试自动检测。`;
+            return;
+        }
+
+        renderThumbs();
+        $('status').textContent=`✅ 检测到 ${rowBands.length} 行，共 ${currentFrames.length} 帧（统一 ${maxW}×${maxH}）`;
+    }
+
+    function renderThumbs() {
+        const box=$('framesBox'); box.innerHTML='';
+        currentFrames.forEach(fc=>{
+            const t=document.createElement('canvas');
+            const s=Math.min(60/fc.width,60/fc.height,1);
+            t.width=fc.width*s; t.height=fc.height*s; t.className='thumb';
+            t.getContext('2d').drawImage(fc,0,0,t.width,t.height);
+            box.appendChild(t);
+        });
+    }
+
+    function playOn(canvas, frames) {
+        if(!frames||!frames.length) return null;
+        const fps=parseInt($('fps').value)||10;
+        const ctx=canvas.getContext('2d');
+        canvas.width=frames[0].width; canvas.height=frames[0].height;
+        let idx=0;
+        return setInterval(()=>{
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(frames[idx],0,0);
+            idx=(idx+1)%frames.length;
+        },1000/fps);
+    }
+
+    $('btnDetect').addEventListener('click',()=>{ if(!sheet){alert('请先选择图片');return;} autoSlice(); });
+    $('btnPlay').addEventListener('click',()=>{
+        if(!currentFrames.length){alert('请先检测切割');return;}
+        if(previewTimer)clearInterval(previewTimer);
+        previewTimer=playOn($('previewCanvas'),currentFrames);
+    });
+
+    $('btnSaveState').addEventListener('click',()=>{
+        if(!currentFrames.length){alert('请先检测切割出帧');return;}
+        let name=$('stateName').value.trim();
+        if(!name) name='状态'+(states.length+1);
+        states.push({name, frames: currentFrames.slice()});
+        $('stateName').value='';
+        renderStates();
+        $('status').textContent=`已保存状态"${name}"，共 ${states.length} 个状态`;
+    });
+
+    function renderStates() {
+        const list=$('statesList'); list.innerHTML='';
+        states.forEach((st,i)=>{
+            const chip=document.createElement('div');
+            chip.className='state-chip'+(i===floatStateIdx?' active':'');
+            const label=document.createElement('span');
+            label.textContent=`${i+1}. ${st.name} (${st.frames.length}帧)`;
+            label.onclick=()=>{ if(previewTimer)clearInterval(previewTimer); previewTimer=playOn($('previewCanvas'),st.frames); };
+            const del=document.createElement('span');
+            del.className='del'; del.textContent='✕';
+            del.onclick=(e)=>{ e.stopPropagation(); states.splice(i,1); if(floatStateIdx>=states.length)floatStateIdx=0; renderStates(); };
+            chip.appendChild(label); chip.appendChild(del);
+            list.appendChild(chip);
+        });
+    }
+
+    function startFloatState(idx) {
+        if(!states.length) return;
+        floatStateIdx=(idx+states.length)%states.length;
+        renderStates();
+        if(floatTimer)clearInterval(floatTimer);
+        floatTimer=playOn($('pet'),states[floatStateIdx].frames);
+        $('pet').style.width=$('size').value+'px';
+    }
+
+    $('btnFloat').addEventListener('click',()=>{
+        if(!states.length){alert('请先至少保存一个状态');return;}
+        $('pet').style.display='block';
+        startFloatState(0);
+    });
+    $('btnStop').addEventListener('click',()=>{
+        if(floatTimer)clearInterval(floatTimer);
+        $('pet').style.display='none';
+    });
+
+    (function(){
+        const pet=$('pet');
+        let drag=false,moved=false,sx=0,sy=0,ox=0,oy=0;
+        pet.addEventListener('pointerdown',e=>{drag=true;moved=false;sx=e.clientX;sy=e.clientY;ox=pet.offsetLeft;oy=pet.offsetTop;pet.setPointerCapture(e.pointerId);pet.style.cursor='grabbing';});
+        pet.addEventListener('pointermove',e=>{
+            if(!drag)return;
+            const dx=e.clientX-sx, dy=e.clientY-sy;
+            if(Math.abs(dx)>4||Math.abs(dy)>4) moved=true;
+            pet.style.left=(ox+dx)+'px'; pet.style.top=(oy+dy)+'px';
+        });
+        pet.addEventListener('pointerup',()=>{
+            drag=false; pet.style.cursor='grab';
+            if(!moved) startFloatState(floatStateIdx+1); // 点击(未拖动)=切换下一个状态
+        });
+    })();
+</script>
+</body>
+</html>
