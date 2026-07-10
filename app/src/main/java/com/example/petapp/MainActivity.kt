@@ -102,7 +102,10 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             savedImagePath = saveSheetToInternal(bmp, "pet_sheet.png")
-            toast(getString(R.string.msg_loaded))
+            // 选图后行列归零（自动检测），并直接进入切割预览
+            binding.editRows.setText("0")
+            binding.editCols.setText("0")
+            doPreview()
         } catch (e: Exception) {
             toast(getString(R.string.err_decode) + ": " + e.message)
         }
