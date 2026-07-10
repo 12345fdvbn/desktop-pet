@@ -13,4 +13,9 @@
     <string name="err_bad_grid">行列数必须大于 0</string>
     <string name="err_no_frames">没有切出任何帧</string>
     <string name="err_slice">切帧失败</string>
+    <string name="btn_start_pet">启动桌宠</string>
+    <string name="btn_stop_pet">停止桌宠</string>
+    <string name="msg_need_overlay">请授予悬浮窗权限后再启动桌宠</string>
+    <string name="msg_pet_started">桌宠已启动，返回桌面查看</string>
+    <string name="msg_pet_stopped">桌宠已停止</string>
 </resources>
