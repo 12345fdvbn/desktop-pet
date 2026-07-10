@@ -37,18 +37,53 @@ object SpriteSlicer {
         return intArrayOf(r / 4, g / 4, b / 4)
     }
 
-    /** 返回前景掩码：1=前景，0=背景。 */
+    /**
+     * 返回前景掩码：1=前景，0=背景。
+     *
+     * 关键：只把「与图像边缘连通」的背景色像素判为背景（从四边 flood fill）。
+     * 被前景包围的内部区域（如猫咪身体内与背景同色的白块）即使颜色接近背景，
+     * 也会被保留为前景，避免“抠穿”内部。
+     */
     private fun buildMask(px: IntArray, w: Int, h: Int, bg: IntArray, tol: Int): ByteArray {
         val tolSq = tol * tol * 3
-        val mask = ByteArray(w * h)
-        for (p in 0 until w * h) {
+        val n = w * h
+        // bgLike：颜色接近背景 或 本身近乎透明，作为“可能是背景”的候选
+        val bgLike = BooleanArray(n)
+        for (p in 0 until n) {
             val c = px[p]
             val a = (c ushr 24) and 0xFF
             val dr = ((c shr 16) and 0xFF) - bg[0]
             val dg = ((c shr 8) and 0xFF) - bg[1]
             val db = (c and 0xFF) - bg[2]
-            val isBg = (dr * dr + dg * dg + db * db) <= tolSq
-            mask[p] = if (!isBg && a > 16) 1 else 0
+            val nearBg = (dr * dr + dg * dg + db * db) <= tolSq
+            bgLike[p] = nearBg || a <= 16
+        }
+
+        // 从四条边界的 bgLike 像素做 BFS，标记“外部背景”
+        val outsideBg = BooleanArray(n)
+        val stack = ArrayDeque<Int>()
+        fun seed(x: Int, y: Int) {
+            val k = y * w + x
+            if (bgLike[k] && !outsideBg[k]) {
+                outsideBg[k] = true
+                stack.addLast(k)
+            }
+        }
+        for (x in 0 until w) { seed(x, 0); seed(x, h - 1) }
+        for (y in 0 until h) { seed(0, y); seed(w - 1, y) }
+        while (stack.isNotEmpty()) {
+            val k = stack.removeLast()
+            val x = k % w; val y = k / w
+            if (x > 0) seed(x - 1, y)
+            if (x < w - 1) seed(x + 1, y)
+            if (y > 0) seed(x, y - 1)
+            if (y < h - 1) seed(x, y + 1)
+        }
+
+        // 前景 = 不是“外部可达背景”的像素
+        val mask = ByteArray(n)
+        for (p in 0 until n) {
+            mask[p] = if (outsideBg[p]) 0 else 1
         }
         return mask
     }
